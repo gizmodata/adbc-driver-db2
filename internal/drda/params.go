@@ -169,25 +169,13 @@ func (c *Conn) encodeSQLDTA(params []ColumnDesc, values []Value) (ddm.Object, []
 }
 
 func (c *Conn) appendParam(dta []byte, e paramEncoding, p ColumnDesc, v Value) ([]byte, error) {
-	le := c.Server.LittleEndian
-	putU16 := func(b []byte, x uint16) []byte {
-		if le {
-			return binary.LittleEndian.AppendUint16(b, x)
-		}
-		return binary.BigEndian.AppendUint16(b, x)
-	}
-	putU32 := func(b []byte, x uint32) []byte {
-		if le {
-			return binary.LittleEndian.AppendUint32(b, x)
-		}
-		return binary.BigEndian.AppendUint32(b, x)
-	}
-	putU64 := func(b []byte, x uint64) []byte {
-		if le {
-			return binary.LittleEndian.AppendUint64(b, x)
-		}
-		return binary.BigEndian.AppendUint64(b, x)
-	}
+	// Numbers go in the byte order of the TYPDEF this client declared in
+	// ACCRDB (clientTypdef), never the server's: Db2 converts from the
+	// requester's representation. Big-endian servers (Db2 for i, z/OS,
+	// AIX) read QTDSQLX86 data as little-endian like any other.
+	putU16 := binary.LittleEndian.AppendUint16
+	putU32 := binary.LittleEndian.AppendUint32
+	putU64 := binary.LittleEndian.AppendUint64
 	switch e.drdaType {
 	case TypeNSmall:
 		n, ok := toInt64(v)

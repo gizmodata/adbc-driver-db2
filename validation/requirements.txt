@@ -1,3 +1,3 @@
 # The adbc-drivers.org conformance suite, pinned to the commit this driver was
 # validated against. Bump deliberately and re-run the suite when moving it.
-adbc-drivers-validation @ git+https://github.com/adbc-drivers/validation@e4c18a5ccf74dec1efd5b1b11fc6fedd35dc349d
+adbc-drivers-validation @ git+https://github.com/adbc-drivers/validation@f52b8ce6564ae7948aace14e0e19360430063dbf
