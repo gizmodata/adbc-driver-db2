@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-14
+
 ### Fixed
 
 - **Db2 for i: numeric parameters arrived byte-swapped** (`CAST(? AS INTEGER)` bound to 7 came back as 117440512). The driver declares little-endian client data (`QTDSQLX86`) in ACCRDB but wrote `SMALLINT`/`INTEGER`/`BIGINT`/`REAL`/`DOUBLE` parameters in the *server's* byte order, so every big-endian server (Db2 for i, z/OS, Db2 on AIX) read them reversed. Parameters now always follow the declared client representation ([#12](https://github.com/gizmodata/adbc-driver-db2/issues/12)).
