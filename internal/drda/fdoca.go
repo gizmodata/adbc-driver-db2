@@ -198,12 +198,8 @@ func (d *RowDecoder) decodeField(r *byteReader, f FieldDesc) Value {
 			return math.Inf(1)
 		}
 		return dv
-	case TypeDate:
-		return parseDate(string(r.take(int(f.Length))))
-	case TypeTime:
-		return parseTime(string(r.take(int(f.Length))))
-	case TypeTimestamp:
-		return parseTimestamp(string(r.take(int(f.Length))))
+	case TypeDate, TypeTime, TypeTimestamp:
+		return d.decodeDatetime(r, f, base)
 	case TypeChar, TypeMix:
 		return d.decodeText(r.take(int(f.Length)), f, true)
 	case TypeGraphic:
@@ -350,6 +346,42 @@ func (d *RowDecoder) decodeText(b []byte, f FieldDesc, fixed bool) string {
 	return s
 }
 
+// decodeDatetime decodes a DATE, TIME or TIMESTAMP field. They flow as
+// single-byte character text in the server's representation: ASCII from
+// Db2 LUW, EBCDIC from Db2 for i and z/OS. Datetime text never contains
+// a byte >= 0x80 in ASCII, while EBCDIC digits are 0xF0-0xF9, so any high
+// byte means EBCDIC; digits and the separators used (- . : / space) are
+// the same in every EBCDIC code page.
+func (d *RowDecoder) decodeDatetime(r *byteReader, f FieldDesc, base byte) Value {
+	b := r.take(int(f.Length))
+	if b == nil {
+		return nil
+	}
+	s := string(b)
+	for _, c := range b {
+		if c >= 0x80 {
+			s = ddm.DecodeCCSID(b, 500)
+			break
+		}
+	}
+	var v Value
+	var kind string
+	switch base {
+	case TypeDate:
+		v, kind = parseDate(s), "DATE"
+	case TypeTime:
+		v, kind = parseTime(s), "TIME"
+	default:
+		v, kind = parseTimestamp(s), "TIMESTAMP"
+	}
+	if _, isString := v.(string); isString {
+		// The value itself stays out of the message (it is row data).
+		r.fail("drda: %s value in an unrecognized format (%d bytes)", kind, len(b))
+		return nil
+	}
+	return v
+}
+
 func decodePackedDecimal(r *byteReader, precision, scale int) Value {
 	n := (precision + 2) / 2
 	b := r.take(n)
@@ -415,9 +447,20 @@ func parseDate(s string) Value {
 	if len(s) < 10 {
 		return s
 	}
-	y, e1 := strconv.Atoi(s[0:4])
-	m, e2 := strconv.Atoi(s[5:7])
-	dd, e3 := strconv.Atoi(s[8:10])
+	var ys, ms, ds string
+	switch {
+	case s[4] == '-': // ISO / JIS: yyyy-mm-dd
+		ys, ms, ds = s[0:4], s[5:7], s[8:10]
+	case s[2] == '/': // USA: mm/dd/yyyy
+		ms, ds, ys = s[0:2], s[3:5], s[6:10]
+	case s[2] == '.': // EUR: dd.mm.yyyy
+		ds, ms, ys = s[0:2], s[3:5], s[6:10]
+	default:
+		return s
+	}
+	y, e1 := strconv.Atoi(ys)
+	m, e2 := strconv.Atoi(ms)
+	dd, e3 := strconv.Atoi(ds)
 	if e1 != nil || e2 != nil || e3 != nil {
 		return s
 	}
@@ -431,8 +474,22 @@ func parseTime(s string) Value {
 	}
 	h, e1 := strconv.Atoi(s[0:2])
 	m, e2 := strconv.Atoi(s[3:5])
+	if e1 != nil || e2 != nil {
+		return s
+	}
+	// USA: "hh:mm AM" / "hh:mm PM" (no seconds).
+	if ampm := strings.ToUpper(s[6:8]); s[5] == ' ' && (ampm == "AM" || ampm == "PM") {
+		if h == 12 {
+			h = 0
+		}
+		if ampm == "PM" {
+			h += 12
+		}
+		return Time{Hour: h, Minute: m}
+	}
+	// ISO / JIS "hh:mm:ss", EUR and Db2 "hh.mm.ss".
 	sec, e3 := strconv.Atoi(s[6:8])
-	if e1 != nil || e2 != nil || e3 != nil {
+	if e3 != nil {
 		return s
 	}
 	return Time{Hour: h, Minute: m, Second: sec}

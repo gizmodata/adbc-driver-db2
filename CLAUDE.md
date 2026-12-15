@@ -102,7 +102,7 @@ debugging.
 
 ## Conventions
 
-- Go 1.26 floor (toolchain go1.27.4), Arrow Go v18, arrow-adbc v1.13 (keep in step with hardcharger-adbc).
+- Go 1.26 floor (toolchain go1.27.5), Arrow Go v18, arrow-adbc v1.13 (keep in step with hardcharger-adbc).
 - Options follow the ADBC driver style guide
   (https://adbc-drivers.org/building-drivers/style-guide.html): `db2[.group].option`,
   never `adbc.` (spec-defined keys only); query behaviour `db2.query.*`, bulk ingest

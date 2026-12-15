@@ -230,7 +230,9 @@ func (q *Query) consume(replies []*ddm.DSS) error {
 		case ddm.ENDQRYRM:
 			q.done = true
 			if len(q.partial) > 0 {
-				return fmt.Errorf("drda: query ended with %d undecoded bytes of row data (row decoder out of sync)", len(q.partial))
+				// Name the column layout (FD:OCA type/length, never data) so
+				// a report without a trace still says what was decoded.
+				return fmt.Errorf("drda: query ended with %d undecoded bytes of row data (row decoder out of sync; server %s, columns %s); a db2.trace=hex capture shows the bytes", len(q.partial), c.Server.ProductID, describeFields(q.Fields))
 			}
 		case ddm.SQLCARD:
 			ca, err := ParseSQLCARD(d.Payload, c.Server.LittleEndian)
@@ -440,4 +442,16 @@ func (c *Conn) newQuery() *Query {
 	q.decoder.CCSIDDBC = c.Server.CCSIDDBC
 	q.decoder.CCSIDMBC = c.Server.CCSIDMBC
 	return q
+}
+
+// describeFields renders FD:OCA field descriptors as "0x3F/128 ccsid 1200, ...".
+func describeFields(fields []FieldDesc) string {
+	parts := make([]string, len(fields))
+	for i, f := range fields {
+		parts[i] = fmt.Sprintf("0x%02X/%d", f.Type, f.Length)
+		if f.CCSID != 0 {
+			parts[i] += fmt.Sprintf(" ccsid %d", f.CCSID)
+		}
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
 }

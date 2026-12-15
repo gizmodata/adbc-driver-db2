@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-14
+
+### Fixed
+
+- **Db2 for i: numeric parameters arrived byte-swapped** (`CAST(? AS INTEGER)` bound to 7 came back as 117440512). The driver declares little-endian client data (`QTDSQLX86`) in ACCRDB but wrote `SMALLINT`/`INTEGER`/`BIGINT`/`REAL`/`DOUBLE` parameters in the *server's* byte order, so every big-endian server (Db2 for i, z/OS, Db2 on AIX) read them reversed. Parameters now always follow the declared client representation ([#12](https://github.com/gizmodata/adbc-driver-db2/issues/12)).
+- **Db2 for i: `DATE`, `TIME` and `TIMESTAMP` columns failed Arrow conversion** ("cannot store string in Arrow timestamp[us]"). These values arrive as EBCDIC text from Db2 for i and z/OS and were read as ASCII; they are now decoded from EBCDIC when the bytes are EBCDIC. The USA (`mm/dd/yyyy`, `hh:mm AM`) and EUR (`dd.mm.yyyy`, `hh.mm.ss`) formats are read too, and a datetime in a format the driver cannot read is now a clear error naming the type, not a string handed to Arrow ([#13](https://github.com/gizmodata/adbc-driver-db2/issues/13)).
+
+### Changed
+
+- The "row decoder out of sync" error now names the server product and each column's FD:OCA type and length (no data), so a report without a trace says what was being decoded ([#14](https://github.com/gizmodata/adbc-driver-db2/issues/14)).
+- **Dependencies**: toolchain Go 1.27.5 (`go.mod` and CI; the `go` directive stays 1.26.7); golang.org/x/sys v0.51.0, x/mod v0.44.0, x/tools v0.54.0, x/exp to 2026-12-14, google/flatbuffers v26.12.11, zeebo/xxh3 v1.2.0, OpenTelemetry v1.48.0; astral-sh/setup-uv v10.4.2; the adbc-drivers.org validation suite moved to f52b8ce; the test extras accept duckdb 2.0.1 again (Query.Farm now publishes `adbc_scanner` for it).
+
 ## [0.3.1] - 2026-11-24
 
 ### Fixed
