@@ -27,16 +27,22 @@ func (f FieldDesc) Nullable() bool { return IsNullable(f.Type) }
 func (f FieldDesc) Precision() int { return int(f.Length >> 8) }
 func (f FieldDesc) Scale() int     { return int(f.Length & 0xFF) }
 
+// sdaOverride is a late environmental descriptor: an MDD naming the DRDA
+// type, followed by the SDA whose LID the GDA then references.
 type sdaOverride struct {
-	fieldType byte
-	ccsid     uint32
-	length    uint16
+	drdaType byte   // DRDA type from the MDD before the SDA
+	ccsid    uint32 // the column's own CCSID
 }
 
 // ParseQRYDSC parses the FD:OCA triplet list in a QRYDSC (or FDODSC).
 func ParseQRYDSC(body []byte) ([]FieldDesc, error) {
 	var fields []FieldDesc
 	overrides := map[byte]sdaOverride{}
+	// The DRDA type named by the last MDD triplet. An SDA carries the
+	// FD:OCA representation (0x11 = two-byte-length character, ...), a
+	// different code space from the DRDA types: the column's DRDA type is
+	// the MDD's.
+	mddType, haveMDD := byte(0), false
 	pos := 0
 	for pos < len(body) {
 		if pos+3 > len(body) {
@@ -50,21 +56,27 @@ func ParseQRYDSC(body []byte) ([]FieldDesc, error) {
 		}
 		payload := body[pos+3 : pos+tlen]
 		switch ttype {
-		case 0x78: // MDD — meta data definition; nothing we need
-		case 0x70: // SDA — simple data array override
+		case 0x78: // MDD — meta data definition: class, type, ref type, DRDA type
+			if len(payload) < 4 {
+				return nil, fmt.Errorf("drda: short MDD triplet")
+			}
+			mddType, haveMDD = payload[3], true
+		case 0x70: // SDA — simple data array override (Db2 for i: a column CCSID other than the TYPDEF's)
 			if len(payload) < 9 {
 				return nil, fmt.Errorf("drda: short SDA triplet")
 			}
+			if !haveMDD {
+				return nil, fmt.Errorf("drda: SDA triplet (LID 0x%02X) without a preceding MDD", tid)
+			}
 			overrides[tid] = sdaOverride{
-				fieldType: payload[0],
-				ccsid:     binary.BigEndian.Uint32(payload[1:5]),
-				length:    binary.BigEndian.Uint16(payload[7:9]),
+				drdaType: mddType,
+				ccsid:    binary.BigEndian.Uint32(payload[1:5]),
 			}
 		case 0x76, 0x7F: // N-GDA (id 0xD0) / CPT continuation
 			for i := 0; i+3 <= len(payload); i += 3 {
 				fd := FieldDesc{Type: payload[i], Length: binary.BigEndian.Uint16(payload[i+1 : i+3])}
 				if ov, ok := overrides[fd.Type]; ok {
-					fd.Type = ov.fieldType
+					fd.Type = ov.drdaType
 					fd.CCSID = ov.ccsid
 				}
 				fields = append(fields, fd)

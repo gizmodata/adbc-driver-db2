@@ -66,8 +66,8 @@ func PadASCII(s string, n int) []byte {
 }
 
 // DecodeCCSID decodes single-byte text in the given IBM CCSID. UTF-8
-// (1208) and the EBCDIC pages 37/500 (and their euro variants 1140/1148)
-// are handled exactly; other single-byte pages fall back to Latin-1.
+// (1208) and the EBCDIC pages 37/500 (and their euro variants 1140/1148,
+// and 28709, which is page 37) are handled exactly; other single-byte pages fall back to Latin-1.
 func DecodeCCSID(b []byte, ccsid uint16) string {
 	switch ccsid {
 	case 0, 1208, 1252, 819:
@@ -75,7 +75,7 @@ func DecodeCCSID(b []byte, ccsid uint16) string {
 			return decodeLatin1(b)
 		}
 		return string(b)
-	case 37, 1140:
+	case 37, 1140, 28709: // 28709: single-byte part of 937 (Traditional Chinese), code page 37
 		return decodeTable(b, &cp037ToUnicode)
 	case 500, 1148:
 		return decodeTable(b, &cp500ToUnicode)
@@ -111,7 +111,7 @@ func decodeLatin1(b []byte) string {
 // IsEBCDIC reports whether a CCSID is an EBCDIC code page.
 func IsEBCDIC(ccsid uint16) bool {
 	switch ccsid {
-	case 37, 273, 277, 278, 280, 284, 285, 297, 500, 871, 1140, 1141, 1142, 1143, 1144, 1145, 1146, 1147, 1148, 1149:
+	case 37, 273, 277, 278, 280, 284, 285, 297, 500, 871, 1140, 1141, 1142, 1143, 1144, 1145, 1146, 1147, 1148, 1149, 28709:
 		return true
 	}
 	return false
