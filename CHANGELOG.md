@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Db2 for i: "row decoder out of sync" on queries over catalog views such as `QSYS2.SYSTABLES`.** When a column's CCSID differs from the connection's (there CCSID 28709, the single-byte part of 937), Db2 for i describes it with an MDD + SDA override. The driver took the SDA's FD:OCA representation byte (0x11) as the column's DRDA type, which read it as a nullable zoned decimal; the type now comes from the MDD (VARCHAR) as the DRDA spec and Derby have it. CCSID 28709 is also decoded as code page 37 instead of falling back to Latin-1 ([#14](https://github.com/gizmodata/adbc-driver-db2/issues/14); thanks to [@Dylan-M](https://github.com/Dylan-M) for the report and trace).
+
 ## [0.3.2] - 2026-12-14
 
 ### Fixed
